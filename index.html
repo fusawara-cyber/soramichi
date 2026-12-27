@@ -19,7 +19,7 @@ button[aria-pressed=true],.go{background:var(--sun);color:#26130a;font-weight:70
 #top{position:fixed;top:0;left:0;right:0;display:flex;gap:8px;justify-content:space-between;padding:calc(10px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 0 max(12px,env(safe-area-inset-left,0px));pointer-events:none}
 #top button{pointer-events:auto;background:var(--panel);font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #msg{position:fixed;top:calc(64px + env(safe-area-inset-top,0px));left:16px;right:16px;margin:auto;width:fit-content;max-width:520px;padding:10px 14px;border-radius:12px;background:#f3f6ef;color:#10201f;font-size:15px}
-#bar,.sheet{position:fixed;bottom:0;left:0;right:0;margin:auto;max-width:620px;background:var(--panel);border-radius:20px 20px 0 0;padding:12px max(16px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+#bar,.sheet{position:fixed;bottom:0;left:0;right:0;margin:auto;max-width:620px;background:var(--panel);border-radius:20px 20px 0 0;padding:12px max(16px,env(safe-area-inset-right,0px)) max(10px,calc(env(safe-area-inset-bottom,0px) - 14px)) max(16px,env(safe-area-inset-left,0px))}
 .row{display:flex;gap:8px;align-items:center}.row>*{flex:1}.row>.fix{flex:none}
 #clock{font-size:32px;font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums;flex:none}
 #phase{font-size:14px;color:var(--dim);line-height:1.3}
@@ -42,10 +42,12 @@ label input,label select{display:block;width:100%;height:44px;margin-top:4px;bor
 select option{color:#111}label input[type=range]{padding:0;accent-color:var(--sun)}
 #mapV{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg);z-index:5}
 #map{flex:1;background:#d5dfdc;z-index:0}#map .leaflet-top{top:env(safe-area-inset-top,0px)}#map .leaflet-left{left:env(safe-area-inset-left,0px)}#map .leaflet-control-zoom a{width:44px;height:44px;line-height:44px;color:#10201f;background:#fff}
-#mapB{padding:10px max(16px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}#mapT{margin:0 0 8px;color:var(--ink)}
+#mapB{padding:10px max(16px,env(safe-area-inset-right,0px)) max(10px,calc(env(safe-area-inset-bottom,0px) - 14px)) max(16px,env(safe-area-inset-left,0px))}#mapT{margin:0 0 8px;color:var(--ink)}
 .btn{display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:12px;background:#ffffff1c;color:var(--ink);text-decoration:none;padding:0 14px}.btn:focus-visible{outline:3px solid var(--sun)}#svM{margin-bottom:8px}
 #pin{position:absolute;width:26px;height:26px;margin:-32px 0 0 -13px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#e2571c;border:3px solid #fff;box-shadow:0 0 0 1px #10201f;pointer-events:none;z-index:1}
 @media(orientation:landscape) and (max-height:520px){#bar{left:auto;right:0;margin:0;width:330px;border-radius:20px 0 0 0;padding-top:8px}#hours{display:none}#time,#nav{margin-top:8px}#nav button{font-size:14px}.sheet{max-height:100%;left:auto;margin:0;width:min(440px,70%);border-radius:0}#top{right:330px}}
+/* ホーム画面から開くと、iOSでは下端固定の要素が画面の下まで届かないことがあるため、画面全体の高さを基準に置く */
+@media(display-mode:standalone){html,body{height:100vh}body{position:relative}#view,#top,#msg,#bar,.sheet,#mapV{position:absolute}}
 </style></head><body>
 <main id="view"><video id="cam" playsinline muted hidden></video><canvas id="sky" role="img" aria-label="太陽と月の通り道を重ねた空の眺め。ドラッグで向きを変えられます"></canvas></main>
 <div id="top"><button id="bPlace" data-open="place"></button><button id="bCal" data-open="cal">方位合わせ</button></div>
