@@ -39,6 +39,10 @@ h2{font-size:20px;margin:0}h3{font-size:16px;margin:20px 0 8px}p{margin:8px 0;co
 label{display:block;font-size:14px;color:var(--dim)}
 label input,label select{display:block;width:100%;height:44px;margin-top:4px;border:1px solid var(--line);border-radius:10px;background:#ffffff12;color:var(--ink);padding:0 10px;font-size:16px}
 select option{color:#111}label input[type=range]{padding:0;accent-color:var(--sun)}
+#mapV{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg);z-index:5}
+#map{flex:1;background:#d5dfdc;z-index:0}#map .leaflet-top{top:env(safe-area-inset-top,0px)}#map .leaflet-left{left:env(safe-area-inset-left,0px)}#map .leaflet-control-zoom a{width:44px;height:44px;line-height:44px;color:#10201f;background:#fff}
+#mapB{padding:10px max(16px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}#mapT{margin:0 0 8px;color:var(--ink)}
+#pin{position:absolute;width:26px;height:26px;margin:-32px 0 0 -13px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#e2571c;border:3px solid #fff;box-shadow:0 0 0 1px #10201f;pointer-events:none;z-index:1}
 @media(orientation:landscape) and (max-height:520px){#bar{left:auto;right:0;margin:0;width:330px;border-radius:20px 0 0 0;padding-top:8px}#hours{display:none}#time,#nav{margin-top:8px}#nav button{font-size:14px}.sheet{max-height:100%;left:auto;margin:0;width:min(440px,70%);border-radius:0}#top{right:330px}}
 </style></head><body>
 <main id="view"><video id="cam" playsinline muted hidden></video><canvas id="sky" role="img" aria-label="太陽と月の通り道を重ねた空の眺め。ドラッグで向きを変えられます"></canvas></main>
@@ -76,9 +80,12 @@ select option{color:#111}label input[type=range]{padding:0;accent-color:var(--su
   <div class="row"><button data-nudge="-1">左へ1°</button><button data-nudge="1">右へ1°</button></div><p><button id="cReset">コンパスに戻す</button></p></section>
 
 <section class="sheet" id="place" hidden><header><h2>場所</h2><button data-close>閉じる</button></header>
-  <p><button id="bGPS" class="go">現在地を使う</button></p><h3>都市から選ぶ</h3><div class="chips" id="cities"></div>
+  <div class="row"><button id="bGPS" class="go">現在地を使う</button><button id="bMap" class="go">地図で選ぶ</button></div><h3>都市から選ぶ</h3><div class="chips" id="cities"></div>
   <h3>緯度と経度を入力</h3><div class="row"><label>緯度<input id="lat" type="text" autocomplete="off"></label><label>経度<input id="lon" type="text" autocomplete="off"></label></div>
-  <p>地図アプリでコピーした「35.36, 138.73」を緯度の欄に貼っても使えます。時刻は端末のタイムゾーンで表示します。</p><p><button id="bLL">この場所にする</button></p></section>
+  <p>地図アプリでコピーした「35.36, 138.73」を緯度の欄に貼っても使えます。時刻は端末のタイムゾーンで表示します。地図は国内向けで、開くと表示範囲の地図を国土地理院から読み込みます。</p><p><button id="bLL">この場所にする</button></p></section>
+
+<section id="mapV" hidden aria-label="地図で場所を選ぶ"><div id="map"></div><i id="pin" aria-hidden="true"></i>
+  <div id="mapB"><p id="mapT" role="status"></p><div class="row"><button id="mNo">やめる</button><button id="mOK" class="go">ここにする</button></div></div></section>
 
 <script>
 {
@@ -370,6 +377,21 @@ function setLoc(l){S.loc=l;save();mkFmt();D=null;chips();refresh();close();if(!s
 $('bGPS').onclick=()=>{if(!navigator.geolocation)return msg('この環境では現在地を取得できません。');msg('現在地を調べています…',20000);
   navigator.geolocation.getCurrentPosition(p=>{setLoc({name:'現在地',lat:p.coords.latitude,lon:p.coords.longitude,tz:TZ});msg('現在地を設定しました。')},()=>msg('現在地を取得できません。都市を選ぶか、緯度と経度を入力してください。',9000),{enableHighAccuracy:true,timeout:15000,maximumAge:6e4})};
 const num=s=>{s=String(s).normalize('NFKC').replace(/[−ー]/g,'-').trim();return s===''?NaN:Number(s)};
+// ---- 地図(開いたときだけ読み込む) ----
+let map=null,mapLib=null;
+const loadMap=()=>mapLib??=new Promise((ok,ng)=>{const c=document.createElement('link'),j=document.createElement('script');c.rel='stylesheet';c.href='vendor/leaflet.css';j.src='vendor/leaflet.js';let n=2;c.onload=j.onload=()=>--n||ok();c.onerror=j.onerror=()=>{c.remove();j.remove();mapLib=null;ng()};document.head.append(c,j)});
+const mapAt=()=>{const c=map.getCenter().wrap();return[c.lat,c.lng]};
+const pinAt=()=>{const m=$('map');$('pin').style.left=m.offsetLeft+m.clientWidth/2+'px';$('pin').style.top=m.offsetTop+m.clientHeight/2+'px'};
+$('bMap').onclick=async()=>{
+  try{await loadMap()}catch{return msg('地図を読み込めません。電波のある場所で試すか、都市を選んでください。',9000)}
+  close();$('mapV').hidden=false;
+  if(!map){map=window.L.map('map',{minZoom:5,maxZoom:18,maxBounds:[[-85,-540],[85,540]]});
+    let bad=0;const t=window.L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png',{minZoom:5,maxZoom:18,attribution:'<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a>'}).addTo(map);
+    const say=()=>{const[a,b]=mapAt();$('mapT').textContent=(bad?'地図の一部を表示できません(圏外か海外)。 ':'地図を動かして、ピンの先を撮影地に合わせます。 ')+a.toFixed(4)+', '+b.toFixed(4)};
+    t.on('loading',()=>{bad=0}).on('tileerror',()=>{bad=1;say()}).on('load',say);map.on('move',say).on('click',e=>map.panTo(e.latlng)).on('resize',pinAt)}
+  map.invalidateSize(false);map.setView([S.loc.lat,S.loc.lon],S.loc.name==='現在地'?15:12,{animate:false});pinAt()};
+$('mNo').onclick=()=>{$('mapV').hidden=true;open('place')};
+$('mOK').onclick=()=>{const[a,b]=mapAt();$('mapV').hidden=true;setLoc({name:`${a.toFixed(3)}, ${b.toFixed(3)}`,lat:clamp(a,-89.9,89.9),lon:b,tz:TZ});msg('地図で選んだ場所を設定しました。')};
 $('bLL').onclick=()=>{const a=$('lat').value.normalize('NFKC').split(/[,、\s]+/).filter(Boolean),la=num(a[0]??''),lo=num(a[1]??$('lon').value);
   if(!(Math.abs(la)<=89.9&&Math.abs(lo)<=180))return msg('緯度は-89.9〜89.9、経度は-180〜180の数字で入力してください。');setLoc({name:`${la.toFixed(3)}, ${lo.toFixed(3)}`,lat:la,lon:lo,tz:TZ})};
 
