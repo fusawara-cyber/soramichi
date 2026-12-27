@@ -3,6 +3,7 @@
 <title>ソラミチ</title>
 <meta name="claude:search" content="ソラミチは、太陽・月・天の川の通り道をカメラ映像に重ねるAR天体ツール。写真撮影のロケハンに使い、日の出、日の入り、ゴールデンアワー、月齢を確かめ、狙った方向に太陽や月が来る日を探す。全画面の空の眺めの下に時刻スライダーがある。サンシーカー、太陽軌道、ダイヤモンド富士さがし。">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ソラミチ"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#10201f">
 <style>
 :root{color-scheme:dark;--bg:#10201f;--panel:#10201fe8;--ink:#f3f6ef;--dim:#afc0ba;--line:#ffffff24;--sun:#ff9a4d;--moon:#bfe0ff;--gal:#e9a6d8}
@@ -412,6 +413,7 @@ $('bFind').onclick=()=>{
 function aim(){const n=sP.alt>-6?sP:mP.alt>0?mP:app(sunAt(crossings(t=>sunAt(t).alt,-.833,now,now+864e5).find(c=>c.up)?.t??now));yaw=n.az;pitch=clamp(n.alt,10,75);dirty=true}
 chips();refresh();aim();
 (function loop(){if(dirty){dirty=false;draw()}requestAnimationFrame(loop)})();
+if(location.protocol==='https:'||location.hostname==='localhost')navigator.serviceWorker?.register('sw.js').catch(()=>{});
 setInterval(()=>{if(live)setTime(Date.now(),true)},5000);
 const ro=new ResizeObserver(()=>dirty=true);ro.observe(cv);ro.observe($('bar'));
 }
