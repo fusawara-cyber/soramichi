@@ -149,7 +149,7 @@ function declination(lat,lon){
   return wrap(((b*(1-u)+d(i,j+1)*u)*(1-v)+(d(i+1,j)*(1-u)+d(i+1,j+1)*u)*v)/10);
 }
 const $=i=>document.getElementById(i), cv=$('sky'),g=cv.getContext('2d'),cam=$('cam');
-const CITY=[['札幌',43.062,141.354],['仙台',38.268,140.872],['東京',35.681,139.767],['横浜',35.444,139.638],['富士山(山中湖)',35.417,138.875],['名古屋',35.171,136.882],['金沢',36.561,136.656],['京都',35.011,135.768],['大阪',34.694,135.502],['広島',34.385,132.455],['高知',33.559,133.531],['福岡',33.59,130.402],['鹿児島',31.596,130.557],['那覇',26.212,127.681]];
+const CITY=[['札幌',43.062,141.354],['仙台',38.268,140.872],['東京',35.681,139.767],['横浜',35.444,139.638],['富士山(山中湖)',35.417,138.875],['名古屋',35.171,136.882],['金沢',36.561,136.656],['京都',35.011,135.768],['大阪',34.694,135.502],['神戸',34.691,135.195],['広島',34.385,132.455],['高知',33.559,133.531],['福岡',33.59,130.402],['鹿児島',31.596,130.557],['那覇',26.212,127.681]];
 const LAYER=[['sun','太陽'],['moon','月'],['gal','天の川'],['season','夏至・冬至の太陽'],['stars','明るい星']], LENS=[0,14,24,35,50,85,135,200,400];
 const TZ=Intl.DateTimeFormat().resolvedOptions().timeZone;
 let S={loc:{name:'東京',lat:35.681,lon:139.767,tz:'Asia/Tokyo'},on:{sun:1,moon:1,gal:0,season:0,stars:1},lens:0,fov:66};
@@ -268,7 +268,8 @@ async function buildLand(lat,lon){
   let h0=elev(lat,lon);for(let d=60;h0==null&&d<15e3;d*=1.25){const q=[];for(let a=0;a<360;a+=15){const h=elev(...go(a,d));if(h!=null)q.push(h)}if(q.length)h0=Math.min(...q)}
   if(h0==null)return null; // 国内の陸地から離れすぎている
   // 周囲の市街地の割合。大きな都市だけビルを並べる
-  let nb=0,nl=0;for(const k in G)if(k.startsWith('std')&&G[k])for(let i=0,t=G[k];i<t.length;i+=12){if(t[i]===255&&t[i+1]===230&&t[i+2]===190)nb++;if(!(t[i]===190&&t[i+1]===210))nl++}
+  // (山や海が近い町でも判定できるよう、3km以内の陸地だけで数える)
+  let nb=0,nl=0;{const[x,y]=px(lat,lon,12).map(Math.floor),q=Math.round(3000/(156543*cos(lat)/4096));for(let i=-q;i<=q;i++)for(let j=-q;j<=q;j++)if(i*i+j*j<=q*q){const c=pick('std',12,x+i,y+j);if(!c||(c[0]===190&&c[1]===210))continue;if(c[0]===255&&c[1]===230&&c[2]===190)nb++;if(Math.min(...c)>185||c[2]===190)nl++}}
   const city=nl?nb/nl:0;
   const O={lat,lon,h:Math.round(h0),c:+city.toFixed(2),r:[[],[],[]],w:[],t:[]},eye=h0+2;
   for(let i=0;i<N;i++){
@@ -290,12 +291,14 @@ async function buildLand(lat,lon){
   O.t=O.t.map((_,i)=>Math.round(near(O.t,i,5)));
   // 水面の間の細い切れ目(8°未満)は水面でつなぐ
   for(let i=0;i<N;i++)if(O.w[i]&&!O.w[(i+1)%N]){let k=1;while(k<17&&!O.w[(i+k)%N])k++;if(k<17)for(let m=1;m<k;m++)O.w[(i+m)%N]=O.w[i]}
+  // 岸の線をならす
+  for(let n=0;n<2;n++){const w0=O.w;O.w=w0.map((q,i)=>{if(!q)return 0;let a=0,b=0,m=0;for(let k=-4;k<=4;k++){const e=w0[mod(i+k,N)];if(e){a+=e[0];b+=e[1];m++}}return[Math.round(a/m),Math.round(b/m)]})}
   O.g=O.w.map(q=>q?q[0]:-180);for(const n of[8,8,5]){const g0=O.g;O.g=g0.map((_,i)=>near(g0,i,n))}O.g=O.g.map(Math.round); // 手前の地面の上端
   return O;
 }
 async function loadLand(ask){
-  const id=++landJob,{lat,lon}=S.loc,K='soramichi-land1',same=o=>Math.hypot(o.lat-lat,(o.lon-lon)*cos(lat))*111320<150;let all=[];
-  try{all=JSON.parse(localStorage.getItem(K)||'[]')}catch{}
+  const id=++landJob,{lat,lon}=S.loc,K='soramichi-land2',same=o=>Math.hypot(o.lat-lat,(o.lon-lon)*cos(lat))*111320<150;let all=[];
+  try{localStorage.removeItem('soramichi-land1');all=JSON.parse(localStorage.getItem(K)||'[]')}catch{}
   LAND=all.find(same)||null;dirty=true;if(LAND)return;
   try{const o=await buildLand(lat,lon);if(id!==landJob)return;
     if(!o){if(ask)msg('この場所の地形データがないため、山の絵を表示します。');return}
