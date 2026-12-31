@@ -317,11 +317,12 @@ function drawLand(c,land,rgbAt,haze){
   // 建物と木(形と高さは雰囲気)
   const wall=rgbAt([18,26,42],[126,140,152]),wall2=rgbAt([24,33,50],[150,161,168]),home=rgbAt([24,29,38],[196,186,168]),roof=rgbAt([18,22,32],[126,84,70]),tree=rgbAt([9,22,26],[44,92,66]),lit=sP.alt<-3;
   for(let k=Math.floor(-65/1.2);k<=65/1.2;k++){
-    const n=mod(Math.floor(mod(c)/1.2)+k,300),az=n*1.2,i=Math.round(az*2)%N,t=o.t[i]/100,r=rnd(n),r2=rnd(n+400),b=o.g[i]/100-.4;if(o.w[i]&&o.w[i][0]<-250)continue;
-    if(o.c>.15&&t+r2*.5>.55){const h=1.9+(1.2+2.2*r*r)*Math.min(1.2,t),w=.45+.3*r2,p=poly([[az-w,b],[az-w,b+h],[az+w,b+h],[az+w,b]],r2>.5?wall:wall2);
+    const n=mod(Math.floor(mod(c)/1.2)+k,300),az=n*1.2,i=Math.round(az*2)%N,t=o.t[i]/100,r=rnd(n),r2=rnd(n+400),b=o.g[i]/100-.4;const sea=o.w[i]&&o.w[i][0]<-250;if(sea&&(t<.4||o.g[i]<-1230))continue; // 岸まで約300m以上あり町が続く方角は、海の手前に町並みを置く
+    
+    if(o.c>.15&&t+r2*.5>.55){const h=(1.9+(1.2+2.2*r*r)*Math.min(1.2,t))*(sea?1.35:1),w=.45+.3*r2,p=poly([[az-w,b],[az-w,b+h],[az+w,b+h],[az+w,b]],r2>.5?wall:wall2);
       if(p&&lit){const u=(p[2].x-p[1].x)/4,v=(p[0].y-p[1].y);g.fillStyle='#ffd78c';for(let q=0;q<3;q++)for(let m=0;m<5;m++)if(rnd(n*31+q*7+m)>.5)g.fillRect(p[1].x+u*(q+.7),p[1].y+v*(.1+m*.13),Math.max(1.5,u*.45),Math.max(1.5,v*.05))}}
     else if(t>.16&&r<.35+t){const h=1.1+.5*r2,p=poly([[az-.5,b],[az-.5,b+h],[az+.5,b+h],[az+.5,b]],home);poly([[az-.65,b+h],[az-.3,b+h+.5],[az+.3,b+h+.5],[az+.65,b+h]],roof);if(p&&lit&&r2>.3){g.fillStyle='#ffd78c';const u=p[2].x-p[1].x;g.fillRect(p[1].x+u*.3,p[1].y+u*.12,Math.max(2,u*.2),Math.max(2,u*.18))}}
-    else{const wild=o.r[0][i]>250||o.h>450;if(!wild&&r>.4)continue;const h=1+1.1*r2;if(wild)for(const e of[-.35,.3])poly([[az+e-.42,b],[az+e,b+h+(e>0?.3:0)],[az+e+.42,b]],tree);
+    else if(!sea){const wild=o.r[0][i]>250||o.h>450;if(!wild&&r>.4)continue;const h=1+1.1*r2;if(wild)for(const e of[-.35,.3])poly([[az+e-.42,b],[az+e,b+h+(e>0?.3:0)],[az+e+.42,b]],tree);
       else{const p=proj(az,b+h*.6);if(p&&p.x>-40&&p.x<W+40){g.beginPath();g.arc(p.x,p.y,F*tan(.5+.25*r2),0,7);g.fillStyle=tree;g.fill()}}}
   }
   land(a=>at(o.g,a)+.1*sin(a*10+20)+.05*sin(a*41),[9,20,24],[46,84,66]);
