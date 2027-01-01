@@ -74,6 +74,7 @@ select option{color:#111}label input[type=range]{padding:0;accent-color:var(--su
   <h3>重ねるもの</h3><div class="chips" id="layers"></div>
   <h3>レンズの画角枠(35mm判換算)</h3><div class="chips" id="lens"></div><p>スマホを縦に持つと縦位置、横に持つと横位置の枠になります。2本指で拡大できます。</p>
   <h3>カメラの画角</h3><label><span id="fovT"></span><input id="fov" type="range" min="50" max="85" step="0.5"></label><p>ARで振ったとき、景色と軌道の動く量がずれる場合に調整します。</p>
+  <p>更新番号 2027-01-01 A</p>
   <claude-share></claude-share></section>
 
 <section class="sheet" id="cal" hidden><header><h2>方位合わせ</h2><button data-close>閉じる</button></header>
@@ -348,11 +349,11 @@ function focal(){const base=S.fov;if(camOn&&cam.videoWidth){const v=cam.videoWid
 const proj=(az,alt)=>{const v=vec(az,alt),z=dot(v,B.f);return z<.08?null:{x:W/2+dot(v,B.r)/z*F,y:mid-dot(v,B.u)/z*F}};
 const inside=(p,m=0)=>p&&p.x>-m&&p.x<W+m&&p.y>-m&&p.y<H+m;
 function text(s,x,y,c='#fff',z=14,w=600,al='center'){g.font=`${w} ${z}px ${FONT}`;g.textAlign=al;g.textBaseline='middle';g.lineJoin='round';g.lineWidth=4;g.strokeStyle='#0a1514cc';g.strokeText(s,x,y);g.fillStyle=c;g.fillText(s,x,y)}
-function path(pts,c,w,dash=[]){
+function path(pts,c,w,dash=[],edge='#0a151466'){
   for(const low of[1,0])for(const pass of[1,0]){ // 地平線下は薄く
     g.beginPath();let p=null;
     for(const q of pts){const s=proj(q.az,q.alt),ok=s&&(q.alt<0)==!!low;if(s&&p&&ok&&Math.hypot(s.x-p.x,s.y-p.y)<W+H){g.moveTo(p.x,p.y);g.lineTo(s.x,s.y)}p=s}
-    g.globalAlpha=low?.35:1;g.setLineDash(pass?[]:low?[3,7]:dash);g.lineCap='round';g.lineWidth=pass?w+3:w;g.strokeStyle=pass?'#0a151466':c;if(!(pass&&low))g.stroke();
+    g.globalAlpha=low?.35:1;g.setLineDash(pass?[]:low?[3,7]:dash);g.lineCap='round';g.lineWidth=pass?w+3:w;g.strokeStyle=pass?edge:c;if(!(pass&&low))g.stroke();
   }g.globalAlpha=1;g.setLineDash([]);
 }
 function scene(){ // カメラなしのときの空と稜線
@@ -393,7 +394,8 @@ function draw(){
   const step=zoom>2.5?5:15;
   for(let a=0;a<360;a+=step){const s=proj(a,0);if(!inside(s))continue;g.fillStyle='#fff';g.fillRect(s.x-1,s.y-4,2,8);const n=a%45===0?DIR[a/22.5]:a+'°';text(n,s.x,s.y+16,'#fff',a%45?13:18,a%45?400:700)}
   if(S.on.season&&S.on.sun)D.ex.forEach((e,i)=>{path(e,'#ffe08a',2,[2,8]);const t=e.filter(p=>p.alt>4).map(p=>proj(p.az,p.alt)).filter(p=>inside(p,-40)&&p.y<mid*2-20);if(t.length){const p=t[t.length>>1];text(i?'冬至':'夏至',p.x,p.y-14,'#ffe08a',14,700)}});
-  const track=(k,nm)=>{if(!S.on[k])return;path(D[k],C[k],3.5);for(const t of k==='moon'?D.moonTicks:D.ticks){const q=t[k];if(q.alt<-1)continue;const s=proj(q.az,q.alt);if(!inside(s,20))continue;g.beginPath();g.arc(s.x,s.y,4,0,7);g.fillStyle=C[k];g.fill();text(t.h+'時',s.x,s.y-15,C[k],13,600)}};
+  const track=(k,nm)=>{if(!S.on[k])return;k==='moon'?path(D[k],'#f2f9ff',4,[],'#1b4470d9'):path(D[k],C[k],3.5); // 月の線は昼の空に溶けないよう白と濃い縁で描く
+    for(const t of k==='moon'?D.moonTicks:D.ticks){const q=t[k];if(q.alt<-1)continue;const s=proj(q.az,q.alt);if(!inside(s,20))continue;g.beginPath();g.arc(s.x,s.y,4,0,7);g.fillStyle=C[k];g.fill();text(t.h+'時',s.x,s.y-15,C[k],13,600)}};
   track('moon');track('sun');
   if(S.on.moon)body(mP,C.moon,1,'月',1);if(S.on.sun)body(sP,C.sun,1,'太陽',0);
   if(S.on.moon)pointer(mP,C.moon,'月');if(S.on.sun)pointer(sP,C.sun,'太陽');
