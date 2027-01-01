@@ -74,7 +74,7 @@ select option{color:#111}label input[type=range]{padding:0;accent-color:var(--su
   <h3>重ねるもの</h3><div class="chips" id="layers"></div>
   <h3>レンズの画角枠(35mm判換算)</h3><div class="chips" id="lens"></div><p>スマホを縦に持つと縦位置、横に持つと横位置の枠になります。2本指で拡大できます。</p>
   <h3>カメラの画角</h3><label><span id="fovT"></span><input id="fov" type="range" min="50" max="85" step="0.5"></label><p>ARで振ったとき、景色と軌道の動く量がずれる場合に調整します。</p>
-  <p>更新番号 2027-01-01 C</p>
+  <p>更新番号 2027-01-01 D</p>
   <claude-share></claude-share></section>
 
 <section class="sheet" id="cal" hidden><header><h2>方位合わせ</h2><button data-close>閉じる</button></header>
@@ -281,15 +281,17 @@ async function buildLand(lat,lon){
   const city=nl?nb/nl:0;
   const O={lat,lon,h:Math.round(h0),c:+city.toFixed(2),r:[[],[],[]],w:[],t:[]},eye=h0+2;
   for(let i=0;i<N;i++){
-    const az=i/2,r=[-90,-90,-90];let last=h0,top=-90,w=null,run=0,from=0,town=0,seenT=0;
+    const az=i/2,r=[-90,-90,-90];let last=h0,top=-90,w=null,run=0,from=0,town=0,seenT=0,wide=0;
     for(let d=120;d<19e4;d*=1.016){
       const[la,lo]=go(az,d),h=elev(la,lo);if(h===undefined)break;
       let wet=h===null;const step=d*.016;
       if(d<8e3){const[x,y]=px(la,lo,12),c=pick('std',12,Math.floor(x),Math.floor(y));if(c){if(c[0]===190&&c[1]===210&&c[2]===255)wet=true;if(d<2500&&!run&&!w){const b=c[0]===255&&c[1]===230&&c[2]===190;if(b)town+=step;if(b||Math.min(...c)>225)seenT+=step}}}
+      if(wet&&d<8e3)wide+=step;
       if(wet){if(!run){from=d;run=0}run+=step;if(!w&&run>250&&from<25e3&&top<.8)w=[from,d,last];if(w&&w[0]===from)w[1]=d}else run=0;
       if(h!==null){const a=atan2(h-eye-d*d*.87/12742e3,d);const k=d<5e3?0:d<25e3?1:2;if(a>r[k])r[k]=a;if(a>top)top=a;last=h}
     }
     for(let k=0;k<3;k++)O.r[k].push(Math.round(Math.max(r[k],-20)*100));
+    if(wide/7880<(city>.15?.45:.08))w=null; // 港や運河など、狭い水面の奥に陸が続く方角は陸として描く
     const dz=w?Math.max(1,eye-w[2]):0;
     O.w.push(w?[Math.round(Math.min(-Math.min(14,7/Math.sqrt(w[0]/1e3)),-atan2(dz,w[0]))*100),Math.round(-atan2(dz,w[1])*100)]:0);
     O.t.push(seenT?Math.min(100,Math.round((town/seenT*1.2+(city>.15?.35:0))*100)):0);
@@ -302,11 +304,13 @@ async function buildLand(lat,lon){
   runs(q=>!q,24,1);runs(q=>!!q,16,0);
   // 岸の線。端の12°で地平線へなだらかに戻す
   O.g=O.w.map((q,i)=>{let k=0;if(q)while(k<24&&O.w[(i+k)%N]&&O.w[mod(i-k,N)])k++;const e=k/24;return Math.round(-12-410*e*e*(3-2*e))});O.w=O.w.map(q=>q?1:0);
+  // 水面の向こうに山や島がある方角は、ふもとに対岸の陸を置く(0.01°単位の厚み)
+  const far=O.w.map((q,i)=>q?clamp((Math.max(O.r[0][i],O.r[1][i],O.r[2][i])-25)/40,0,1)*80:80);O.s=far.map((_,i)=>Math.round(near(far,i,4)));
   return O;
 }
 async function loadLand(ask){
-  const id=++landJob,{lat,lon}=S.loc,K='soramichi-land4',same=o=>Math.hypot(o.lat-lat,(o.lon-lon)*cos(lat))*111320<150;let all=[];
-  try{for(const k of['soramichi-land1','soramichi-land2','soramichi-land3'])localStorage.removeItem(k);all=JSON.parse(localStorage.getItem(K)||'[]')}catch{}
+  const id=++landJob,{lat,lon}=S.loc,K='soramichi-land5',same=o=>Math.hypot(o.lat-lat,(o.lon-lon)*cos(lat))*111320<150;let all=[];
+  try{for(const k of['soramichi-land1','soramichi-land2','soramichi-land3','soramichi-land4'])localStorage.removeItem(k);all=JSON.parse(localStorage.getItem(K)||'[]')}catch{}
   LAND=all.find(same)||null;dirty=true;if(LAND)return;
   try{const o=await buildLand(lat,lon);if(id!==landJob)return;
     if(!o){if(ask)msg('この場所の地形データがないため、山の絵を表示します。');return}
@@ -320,17 +324,18 @@ function drawLand(c,land,rgbAt,haze){
   land(a=>at(o.r[2],a),[29,43,68],[122,158,176]);land(a=>at(o.r[1],a),[22,36,54],[92,134,144]);land(a=>at(o.r[0],a),[16,30,42],[66,110,98]);
   const poly=(q,f)=>{const p=q.map(e=>proj(...e));if(p.includes(null)||p.every(e=>e.x<-60)||p.every(e=>e.x>W+60))return 0;g.beginPath();p.forEach(e=>g.lineTo(e.x,e.y));g.closePath();g.fillStyle=f;g.fill();return p};
   // 水面
+  land(a=>-.02,[11,24,29],[54,96,78]);
   // 空と見分けがつくよう、夜は空より明るい青にし、さざ波を入れる
   const s=Math.floor(mod(c)*2),half=130,sea=rgbAt([44,74,104],[146,196,212]),deep=rgbAt([24,48,74],[62,132,168]);let run=[];
-  const flush=()=>{if(run.length>1){const a=run.map(i=>proj(i/2,-.03)),b=run.map(i=>proj(i/2,o.g[i]/100-.5)).reverse(),y=Math.min(...a.map(p=>p.y)),z=Math.max(y+1,...b.map(p=>p.y)),q=g.createLinearGradient(0,y,0,z);q.addColorStop(0,sea);q.addColorStop(1,deep);
+  const flush=()=>{if(run.length>1){const a=run.map(i=>proj(i/2,Math.max(-.03-o.s[i]/100,o.g[i]/100))),b=run.map(i=>proj(i/2,o.g[i]/100-.5)).reverse(),y=Math.min(...a.map(p=>p.y)),z=Math.max(y+1,...b.map(p=>p.y)),q=g.createLinearGradient(0,y,0,z);q.addColorStop(0,sea);q.addColorStop(1,deep);
       g.beginPath();[...a,...b].forEach(p=>g.lineTo(p.x,p.y));g.closePath();g.fillStyle=q;g.fill();g.globalAlpha=.3;g.fillStyle=haze;g.fill();
-      g.globalAlpha=.3;g.strokeStyle='#e6f4ff';g.lineWidth=1.2;g.beginPath();for(const i of run)for(const[j,h]of[[0,-.6],[1,-1.3],[2,-2.2],[3,-3.2]])if(o.g[i]/100<h-.4&&rnd(i*5+j)>.78){const l=.5+j*.35,p=proj(i/2-l,h),e=proj(i/2+l,h);if(p&&e){g.moveTo(p.x,p.y);g.lineTo(e.x,e.y)}}g.stroke();g.globalAlpha=1}run=[]};
+      g.globalAlpha=.3;g.strokeStyle='#e6f4ff';g.lineWidth=1.2;g.beginPath();for(const i of run)for(const[j,h]of[[0,-.6],[1,-1.3],[2,-2.2],[3,-3.2]])if(o.g[i]/100<h-.4&&-o.s[i]/100>h+.3&&rnd(i*5+j)>.78){const l=.5+j*.35,p=proj(i/2-l,h),e=proj(i/2+l,h);if(p&&e){g.moveTo(p.x,p.y);g.lineTo(e.x,e.y)}}g.stroke();g.globalAlpha=1}run=[]};
   for(let k=-half;k<=half;k++){const i=mod(s+k,N);o.w[i]&&proj(i/2,0)&&proj(i/2,-5)?run.push(i):flush()}flush();
-  // 建物と木(形と高さは雰囲気)。必ず地平線の上に立て、後ろの山を隠さない高さに抑える。水面の方角には置かない
+  // 建物と木(形と高さは雰囲気)。必ず地平線の上に立て、後ろの山を隠さない高さに抑える。水面の方角は対岸の陸にだけ小さく置く
   const wall=rgbAt([20,32,46],[116,146,148]),wall2=rgbAt([26,40,54],[138,164,162]),home=rgbAt([26,36,44],[176,182,164]),roof=rgbAt([19,27,36],[120,104,88]),tree=rgbAt([11,25,29],[50,96,76]),lit=sP.alt<-3;
   for(let k=-108;k<=108;k++){
-    const n=mod(Math.floor(mod(c)/.6)+k,600),az=n*.6,i=Math.round(az*2)%N;if(o.w[i]||o.w[(i+2)%N]||o.w[mod(i-2,N)])continue;
-    const t=o.t[i]/100,q=rnd(n),q2=rnd(n+700),b=-.4,ridge=Math.max(o.r[0][i],o.r[1][i],o.r[2][i])/100,cap=h=>b+.3+Math.min(h,Math.max(.55,ridge*.45));
+    const n=mod(Math.floor(mod(c)/.6)+k,600),az=n*.6,i=Math.round(az*2)%N;const isle=o.w[i]||o.w[(i+2)%N]||o.w[mod(i-2,N)];if(isle&&o.s[i]<60)continue;
+    const t=o.t[i]/100,q=rnd(n),q2=rnd(n+700),b=isle?0:-.4,ridge=Math.max(o.r[0][i],o.r[1][i],o.r[2][i])/100,cap=h=>(isle?0:-.1)+(isle?.6:1)*Math.min(h,Math.max(.55,ridge*.45));
     if(o.c>.15&&t+q2*.5>.55){const h=cap(.6+1.3*q*q),w=.2+.13*q2,p=poly([[az-w,b],[az-w,h],[az+w,h],[az+w,b]],q2>.5?wall:wall2);
       if(p&&lit){const u=p[2].x-p[1].x,v=p[0].y-p[1].y;g.fillStyle='#ffd78c';for(let e=0;e<2;e++)for(let m=0;m<3;m++)if(rnd(n*31+e*7+m)>.5)g.fillRect(p[1].x+u*(.2+e*.4),p[1].y+v*(.12+m*.2),Math.max(1,u*.2),Math.max(1,v*.07))}}
     else if(t>.16&&q<.3+t){const h=cap(.28+.15*q2),p=poly([[az-.24,b],[az-.24,h],[az+.24,h],[az+.24,b]],home);poly([[az-.31,h],[az-.14,h+.2],[az+.14,h+.2],[az+.31,h]],roof);if(p&&lit&&q2>.3){g.fillStyle='#ffd78c';const u=p[2].x-p[1].x;g.fillRect(p[1].x+u*.3,p[1].y+u*.15,Math.max(1,u*.25),Math.max(1,u*.25))}}
