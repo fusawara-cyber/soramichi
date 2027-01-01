@@ -74,7 +74,7 @@ select option{color:#111}label input[type=range]{padding:0;accent-color:var(--su
   <h3>重ねるもの</h3><div class="chips" id="layers"></div>
   <h3>レンズの画角枠(35mm判換算)</h3><div class="chips" id="lens"></div><p>スマホを縦に持つと縦位置、横に持つと横位置の枠になります。2本指で拡大できます。</p>
   <h3>カメラの画角</h3><label><span id="fovT"></span><input id="fov" type="range" min="50" max="85" step="0.5"></label><p>ARで振ったとき、景色と軌道の動く量がずれる場合に調整します。</p>
-  <p>更新番号 2027-01-01 B</p>
+  <p>更新番号 2027-01-01 C</p>
   <claude-share></claude-share></section>
 
 <section class="sheet" id="cal" hidden><header><h2>方位合わせ</h2><button data-close>閉じる</button></header>
@@ -186,7 +186,7 @@ function buildDay(){
 function buildMoon(){
   const f=t=>moonAt(t).alt,low=s=>{let t=now,p=f(t),q=f(t+s*12e5);for(let i=0;i<90&&!(q<p&&f(t+s*24e5)>=q);i++){t+=s*12e5;p=q;q=f(t+s*12e5)}return peak(x=>-f(x),t,t+s*24e5)};
   const a=low(-1),b=low(1),o=[];for(let t=a;t<b;t+=3e5)o.push({t,...app(moonAt(t))});o.push({t:b,...app(moonAt(b))});
-  D.moon=o;D.moonTicks=[];for(let t=D.a+Math.ceil((a-D.a)/36e5)*36e5;t<=b;t+=36e5)D.moonTicks.push({h:+parts(t).hour,moon:app(moonAt(t))});
+  D.moon=o;D.moonTicks=[];for(let t=D.a+Math.ceil((a-D.a)/36e5)*36e5;t<=b;t+=36e5)D.moonTicks.push({t,h:+parts(t).hour,moon:app(moonAt(t))});
 }
 function listDay(){
   const{a,b}=D,f=t=>sunAt(t).alt,ev=[];
@@ -297,17 +297,16 @@ async function buildLand(lat,lon){
   }
   const near=(a,i,n)=>{let s=0;for(let k=-n;k<=n;k++)s+=a[mod(i+k,N)];return s/(2*n+1)};
   O.t=O.t.map((_,i)=>Math.round(near(O.t,i,5)));
-  // 水面の間の細い切れ目(8°未満)は水面でつなぐ
-  for(let i=0;i<N;i++)if(O.w[i]&&!O.w[(i+1)%N]){let k=1;while(k<17&&!O.w[(i+k)%N])k++;if(k<17)for(let m=1;m<k;m++)O.w[(i+m)%N]=O.w[i]}
-  // 岸の線をならす
-  for(let n=0;n<2;n++){const w0=O.w;O.w=w0.map((q,i)=>{if(!q)return 0;let a=0,b=0,m=0;for(let k=-4;k<=4;k++){const e=w0[mod(i+k,N)];if(e){a+=e[0];b+=e[1];m++}}return[Math.round(a/m),Math.round(b/m)]})}
-  O.g=O.w.map(q=>q?q[0]:-15);for(const n of[8,8,5]){const g0=O.g;O.g=g0.map((_,i)=>near(g0,i,n))}
-  O.g=O.g.map((v,i)=>{let k=0;if(O.w[i])while(k<16&&O.w[(i+k)%N]&&O.w[mod(i-k,N)])k++;const e=k/16;return Math.round(-15+(v+15)*e*e*(3-2*e))}); // 岸の端は地平線へなだらかにつなぐ // 手前の地面の上端
+  // 細い切れ目(12°未満)はつなぎ、細すぎる水面(8°未満)は省く
+  const runs=(hit,n,f)=>{if(!O.w.some(hit)||O.w.every(hit))return;const s=O.w.findIndex((q,i)=>!hit(q)&&hit(O.w[(i+1)%N]))+1;for(let i=0;i<N;){let k=0;while(k<N-i&&hit(O.w[(s+i+k)%N]))k++;if(k&&k<n)for(let m=0;m<k;m++)O.w[(s+i+m)%N]=f;i+=k+1}};
+  runs(q=>!q,24,1);runs(q=>!!q,16,0);
+  // 岸の線。端の12°で地平線へなだらかに戻す
+  O.g=O.w.map((q,i)=>{let k=0;if(q)while(k<24&&O.w[(i+k)%N]&&O.w[mod(i-k,N)])k++;const e=k/24;return Math.round(-12-410*e*e*(3-2*e))});O.w=O.w.map(q=>q?1:0);
   return O;
 }
 async function loadLand(ask){
-  const id=++landJob,{lat,lon}=S.loc,K='soramichi-land3',same=o=>Math.hypot(o.lat-lat,(o.lon-lon)*cos(lat))*111320<150;let all=[];
-  try{for(const k of['soramichi-land1','soramichi-land2'])localStorage.removeItem(k);all=JSON.parse(localStorage.getItem(K)||'[]')}catch{}
+  const id=++landJob,{lat,lon}=S.loc,K='soramichi-land4',same=o=>Math.hypot(o.lat-lat,(o.lon-lon)*cos(lat))*111320<150;let all=[];
+  try{for(const k of['soramichi-land1','soramichi-land2','soramichi-land3'])localStorage.removeItem(k);all=JSON.parse(localStorage.getItem(K)||'[]')}catch{}
   LAND=all.find(same)||null;dirty=true;if(LAND)return;
   try{const o=await buildLand(lat,lon);if(id!==landJob)return;
     if(!o){if(ask)msg('この場所の地形データがないため、山の絵を表示します。');return}
@@ -318,11 +317,15 @@ addEventListener('online',()=>{if(!LAND)loadLand()});
 const rnd=n=>{const v=Math.sin(n*127.1+11.7)*43758.5453;return v-Math.floor(v)};
 function drawLand(c,land,rgbAt,haze){
   const at=(a,az)=>{const x=mod(az)*2,i=Math.floor(x)%N;return(a[i]*(1-x+Math.floor(x))+a[(i+1)%N]*(x-Math.floor(x)))/100},o=LAND;
-  land(a=>at(o.r[2],a),[21,34,56],[122,158,176]);land(a=>at(o.r[1],a),[17,31,48],[92,134,144]);land(a=>at(o.r[0],a),[14,28,38],[66,110,98]);
+  land(a=>at(o.r[2],a),[29,43,68],[122,158,176]);land(a=>at(o.r[1],a),[22,36,54],[92,134,144]);land(a=>at(o.r[0],a),[16,30,42],[66,110,98]);
   const poly=(q,f)=>{const p=q.map(e=>proj(...e));if(p.includes(null)||p.every(e=>e.x<-60)||p.every(e=>e.x>W+60))return 0;g.beginPath();p.forEach(e=>g.lineTo(e.x,e.y));g.closePath();g.fillStyle=f;g.fill();return p};
   // 水面
-  const s=Math.floor(mod(c)*2),half=130,top=[],flush=()=>{if(top.length>1){const a=top.map(e=>e[0]),b=top.map(e=>e[1]).reverse(),y=Math.min(...a.map(p=>p.y)),z=Math.max(...b.map(p=>p.y)),q=g.createLinearGradient(0,y,0,Math.max(z,y+1));q.addColorStop(0,haze);q.addColorStop(1,rgbAt([12,28,54],[58,128,168]));g.beginPath();[...a,...b].forEach(p=>g.lineTo(p.x,p.y));g.closePath();g.fillStyle=q;g.fill()}top.length=0};
-  for(let k=-half;k<=half;k++){const i=mod(s+k,N),w=o.w[i],a=w&&proj(i/2,w[1]/100),b=w&&proj(i/2,Math.min(w[0],o.g[i])/100-1);a&&b?top.push([a,b]):flush()}flush();
+  // 空と見分けがつくよう、夜は空より明るい青にし、さざ波を入れる
+  const s=Math.floor(mod(c)*2),half=130,sea=rgbAt([44,74,104],[146,196,212]),deep=rgbAt([24,48,74],[62,132,168]);let run=[];
+  const flush=()=>{if(run.length>1){const a=run.map(i=>proj(i/2,-.03)),b=run.map(i=>proj(i/2,o.g[i]/100-.5)).reverse(),y=Math.min(...a.map(p=>p.y)),z=Math.max(y+1,...b.map(p=>p.y)),q=g.createLinearGradient(0,y,0,z);q.addColorStop(0,sea);q.addColorStop(1,deep);
+      g.beginPath();[...a,...b].forEach(p=>g.lineTo(p.x,p.y));g.closePath();g.fillStyle=q;g.fill();g.globalAlpha=.3;g.fillStyle=haze;g.fill();
+      g.globalAlpha=.3;g.strokeStyle='#e6f4ff';g.lineWidth=1.2;g.beginPath();for(const i of run)for(const[j,h]of[[0,-.6],[1,-1.3],[2,-2.2],[3,-3.2]])if(o.g[i]/100<h-.4&&rnd(i*5+j)>.78){const l=.5+j*.35,p=proj(i/2-l,h),e=proj(i/2+l,h);if(p&&e){g.moveTo(p.x,p.y);g.lineTo(e.x,e.y)}}g.stroke();g.globalAlpha=1}run=[]};
+  for(let k=-half;k<=half;k++){const i=mod(s+k,N);o.w[i]&&proj(i/2,0)&&proj(i/2,-5)?run.push(i):flush()}flush();
   // 建物と木(形と高さは雰囲気)。必ず地平線の上に立て、後ろの山を隠さない高さに抑える。水面の方角には置かない
   const wall=rgbAt([20,32,46],[116,146,148]),wall2=rgbAt([26,40,54],[138,164,162]),home=rgbAt([26,36,44],[176,182,164]),roof=rgbAt([19,27,36],[120,104,88]),tree=rgbAt([11,25,29],[50,96,76]),lit=sP.alt<-3;
   for(let k=-108;k<=108;k++){
@@ -336,7 +339,7 @@ function drawLand(c,land,rgbAt,haze){
       else{const p=proj(az,h*.6);if(p&&p.x>-40&&p.x<W+40){g.beginPath();g.arc(p.x,p.y,F*tan(.2+.12*q2),0,7);g.fillStyle=tree;g.fill()}}}
   }
   land(a=>at(o.g,a)+.06*sin(a*10+20),[11,24,29],[54,96,78]);
-  land(a=>Math.min(at(o.g,a)-.8,-4.2+.5*sin(a*6+80)+.2*sin(a*17)),[9,20,24],[40,78,64]);
+  land(a=>-4.5+.3*sin(a*6+80)+.12*sin(a*17),[9,20,24],[40,78,64]);
 }
 
 // ---- 描画 ----
@@ -358,7 +361,7 @@ function path(pts,c,w,dash=[],edge='#0a151466'){
   }g.globalAlpha=1;g.setLineDash([]);
 }
 function scene(){ // カメラなしのときの空と稜線
-  const h=sP.alt,K=[[-18,'#070d1f','#131f3d'],[-9,'#101d47','#3a4a82'],[-5,'#1d3f86','#d58a86'],[-1,'#3b69a8','#ffb27a'],[5,'#5c9fce','#ffd9a3'],[14,'#2f8ac4','#c9ebf2']];
+  const h=sP.alt,K=[[-18,'#070d1f','#2a3b66'],[-9,'#101d47','#3a4a82'],[-5,'#1d3f86','#d58a86'],[-1,'#3b69a8','#ffb27a'],[5,'#5c9fce','#ffd9a3'],[14,'#2f8ac4','#c9ebf2']];
   let i=0;while(i<4&&h>K[i+1][0])i++;const k=clamp((h-K[i][0])/(K[i+1][0]-K[i][0]),0,1),mx=(a,b)=>'rgb('+[1,3,5].map(n=>Math.round(parseInt(a.slice(n,n+2),16)*(1-k)+parseInt(b.slice(n,n+2),16)*k))+')';
   const c=mod(head(B.f)),hz=proj(c,0),hy=hz?hz.y:B.f[2]>0?H*3:-H*2,top=hy-F*1.1,gr=g.createLinearGradient(0,top,0,hy);
   gr.addColorStop(0,mx(K[i][1],K[i+1][1]));gr.addColorStop(1,mx(K[i][2],K[i+1][2]));g.fillStyle=gr;g.fillRect(0,0,W,H);
@@ -396,7 +399,7 @@ function draw(){
   for(let a=0;a<360;a+=step){const s=proj(a,0);if(!inside(s))continue;g.fillStyle='#fff';g.fillRect(s.x-1,s.y-4,2,8);const n=a%45===0?DIR[a/22.5]:a+'°';text(n,s.x,s.y+16,'#fff',a%45?13:18,a%45?400:700)}
   if(S.on.season&&S.on.sun)D.ex.forEach((e,i)=>{path(e,'#ffe08a',2,[2,8]);const t=e.filter(p=>p.alt>4).map(p=>proj(p.az,p.alt)).filter(p=>inside(p,-40)&&p.y<mid*2-20);if(t.length){const p=t[t.length>>1];text(i?'冬至':'夏至',p.x,p.y-14,'#ffe08a',14,700)}});
   const track=(k,nm)=>{if(!S.on[k])return;k==='moon'?path(D[k],'#f2f9ff',4,[],'#1b4470d9'):path(D[k],C[k],3.5); // 月の線は昼の空に溶けないよう白と濃い縁で描く
-    for(const t of k==='moon'?D.moonTicks:D.ticks){const q=t[k];if(q.alt<-1)continue;const s=proj(q.az,q.alt);if(!inside(s,20))continue;g.beginPath();g.arc(s.x,s.y,4,0,7);g.fillStyle=C[k];g.fill();text(t.h+'時',s.x,s.y-15,C[k],13,600)}};
+    for(const t of k==='moon'?D.moonTicks:D.ticks){const q=t[k];if(q.alt<-1)continue;const s=proj(q.az,q.alt);if(!inside(s,20))continue;g.beginPath();g.arc(s.x,s.y,4,0,7);g.fillStyle=C[k];g.fill();const a=app((k==='moon'?moonAt:sunAt)(t.t+6e5)),e=proj(a.az,a.alt);let nx=0,ny=-1;if(e){const l=Math.hypot(e.x-s.x,e.y-s.y)||1;nx=(e.y-s.y)/l;ny=(s.x-e.x)/l;if(ny>0){nx=-nx;ny=-ny}}text(t.h+'時',s.x+nx*26,s.y+ny*17,C[k],13,600)}};
   track('moon');track('sun');
   if(S.on.moon)body(mP,C.moon,1,'月',1);if(S.on.sun)body(sP,C.sun,1,'太陽',0);
   if(S.on.moon)pointer(mP,C.moon,'月');if(S.on.sun)pointer(sP,C.sun,'太陽');
