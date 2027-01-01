@@ -174,12 +174,18 @@ const at=(e,t)=>starPos(e[0],e[1],t,S.loc.lat,S.loc.lon);
 function buildDay(){
   const key=ymd(now),a=start(key),b=start(key,1),line=(f,s=a,e=b)=>{const o=[];for(let t=s;t<=e;t+=6e5)o.push({t,...app(f(t))});return o};
   const y=+key.slice(0,4),ex=[Date.UTC(y,5,21),Date.UTC(y,11,22)].map(u=>{const s=start(new Date(u).toISOString().slice(0,10));return line(sunAt,s,s+864e5)});
-  D={key,a,b,sun:line(sunAt),moon:line(moonAt),gal:line(t=>at(gc,t)),ex,ticks:[]};
-  for(let h=0;h<24;h++){const t=a+h*36e5;if(t<b)D.ticks.push({h:+parts(t).hour,sun:app(sunAt(t)),moon:app(moonAt(t))})}
+  D={key,a,b,sun:line(sunAt),moon:null,moonTicks:[],gal:line(t=>at(gc,t)),ex,ticks:[]};
+  for(let h=0;h<24;h++){const t=a+h*36e5;if(t<b)D.ticks.push({h:+parts(t).hour,t,sun:app(sunAt(t))})}
   const col=h=>h<-18?'#101a3a':h<-12?'#1b2a5a':h<-6?'#2d4a8c':h<-4?'#3f7fd0':h<6?'#ff9a4d':'#a9dcee';
   const n=96,st=[];let last='';for(let i=0;i<=n;i++){const c=col(sunAt(a+(b-a)*i/n).alt);if(c!==last){const x=(i/n*100).toFixed(1)+'%';if(last)st.push(last+' '+x);st.push(c+' '+x);last=c}}
   $('time').max=Math.round((b-a)/6e4)-1;$('time').style.background=`linear-gradient(90deg,${st.join()},${last} 100%)`;
   $('date').value=key;listDay();
+}
+// 月は1日に約50分ずつ遅れるので、日付で区切ると軌道の端がずれる。最も低くなる時刻から次に低くなる時刻までを1本で描く
+function buildMoon(){
+  const f=t=>moonAt(t).alt,low=s=>{let t=now,p=f(t),q=f(t+s*12e5);for(let i=0;i<90&&!(q<p&&f(t+s*24e5)>=q);i++){t+=s*12e5;p=q;q=f(t+s*12e5)}return peak(x=>-f(x),t,t+s*24e5)};
+  const a=low(-1),b=low(1),o=[];for(let t=a;t<b;t+=3e5)o.push({t,...app(moonAt(t))});o.push({t:b,...app(moonAt(b))});
+  D.moon=o;D.moonTicks=[];for(let t=D.a+Math.ceil((a-D.a)/36e5)*36e5;t<=b;t+=36e5)D.moonTicks.push({h:+parts(t).hour,moon:app(moonAt(t))});
 }
 function listDay(){
   const{a,b}=D,f=t=>sunAt(t).alt,ev=[];
@@ -199,6 +205,7 @@ let sP,mP;
 function setTime(t,l=false){now=t;live=l;refresh()}
 function refresh(){
   if(!D||now<D.a||now>=D.b)buildDay();
+  if(!D.moon||now<D.moon[0].t||now>D.moon.at(-1).t)buildMoon();
   sP=app(sunAt(now));mP=app(moonAt(now));
   const h=sP.alt,am=wrap(sP.az-180)<0,n=h<-18?'星空の時間':h<-12?'天文薄明':h<-6?'航海薄明':h<-4?'ブルーアワー':h<6?'ゴールデンアワー':am?'午前の光':'午後の光',p=moonPhase(now);
   $('clock').textContent=hm(Math.floor(now/6e4)*6e4);$('phase').innerHTML=`${dateJ(now)}${live?' 現在':''}<br>${n}`;
@@ -386,7 +393,7 @@ function draw(){
   const step=zoom>2.5?5:15;
   for(let a=0;a<360;a+=step){const s=proj(a,0);if(!inside(s))continue;g.fillStyle='#fff';g.fillRect(s.x-1,s.y-4,2,8);const n=a%45===0?DIR[a/22.5]:a+'°';text(n,s.x,s.y+16,'#fff',a%45?13:18,a%45?400:700)}
   if(S.on.season&&S.on.sun)D.ex.forEach((e,i)=>{path(e,'#ffe08a',2,[2,8]);const t=e.filter(p=>p.alt>4).map(p=>proj(p.az,p.alt)).filter(p=>inside(p,-40)&&p.y<mid*2-20);if(t.length){const p=t[t.length>>1];text(i?'冬至':'夏至',p.x,p.y-14,'#ffe08a',14,700)}});
-  const track=(k,nm)=>{if(!S.on[k])return;path(D[k],C[k],3.5);for(const t of D.ticks){const q=t[k];if(q.alt<-1)continue;const s=proj(q.az,q.alt);if(!inside(s,20))continue;g.beginPath();g.arc(s.x,s.y,4,0,7);g.fillStyle=C[k];g.fill();text(t.h+'時',s.x,s.y-15,C[k],13,600)}};
+  const track=(k,nm)=>{if(!S.on[k])return;path(D[k],C[k],3.5);for(const t of k==='moon'?D.moonTicks:D.ticks){const q=t[k];if(q.alt<-1)continue;const s=proj(q.az,q.alt);if(!inside(s,20))continue;g.beginPath();g.arc(s.x,s.y,4,0,7);g.fillStyle=C[k];g.fill();text(t.h+'時',s.x,s.y-15,C[k],13,600)}};
   track('moon');track('sun');
   if(S.on.moon)body(mP,C.moon,1,'月',1);if(S.on.sun)body(sP,C.sun,1,'太陽',0);
   if(S.on.moon)pointer(mP,C.moon,'月');if(S.on.sun)pointer(sP,C.sun,'太陽');
